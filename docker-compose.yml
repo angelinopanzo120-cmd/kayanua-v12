@@ -1,0 +1,77 @@
+version: '3.8'
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: kayanua-app
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - DATABASE_URL=postgresql://kayanua:kayanua_secure_2024@db:5432/kayanua_prod
+      - NEXTAUTH_URL=https://kayanuasoft.ao
+      - NEXTAUTH_SECRET=${NEXTAUTH_SECRET}
+      - SUBSCRIPTION_PRICE_BASE=10000
+      - SUBSCRIPTION_CURRENCY=AOA
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - kayanua-network
+    volumes:
+      - app-logs:/app/logs
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  db:
+    image: postgres:15-alpine
+    container_name: kayanua-db
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=kayanua
+      - POSTGRES_PASSWORD=kayanua_secure_2024
+      - POSTGRES_DB=kayanua_prod
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./prisma/migrations:/docker-entrypoint-initdb.d
+    networks:
+      - kayanua-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kayanua -d kayanuasoft"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  nginx:
+    image: nginx:alpine
+    container_name: kayanua-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./ssl:/etc/nginx/ssl:ro
+      - nginx-logs:/var/log/nginx
+    depends_on:
+      - app
+    networks:
+      - kayanua-network
+
+volumes:
+  postgres-data:
+  app-logs:
+  nginx-logs:
+
+networks:
+  kayanua-network:
+    driver: bridge

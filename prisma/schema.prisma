@@ -1,0 +1,547 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================
+// MODELOS CORE
+// ============================================================
+
+model Empresa {
+  id              String   @id @default(cuid())
+  nome            String
+  nif             String?  @unique
+  email           String
+  telefone        String?
+  endereco        String?
+  cidade          String?
+  provincia       String?
+  pais            String   @default("Angola")
+  sector          String?
+  logo            String?
+  moeda           String   @default("AOA")
+  ativo           Boolean  @default(true)
+  dataCriacao     DateTime @default(now())
+  dataAtualizacao DateTime @updatedAt
+
+  // Relações
+  usuarios        Usuario[]
+  clientes        Cliente[]
+  fornecedores    Fornecedor[]
+  produtos        Produto[]
+  categorias      Categoria[]
+  faturas         Fatura[]
+  pagamentos      Pagamento[]
+  despesas        Despesa[]
+  funcionarios    Funcionario[]
+  departamentos   Departamento[]
+  cargos          Cargo[]
+  movimentosCaixa MovimentoCaixa[]
+  contasBancarias ContaBancaria[]
+  documentosRH    DocumentoRH[]
+  consultasIA     ConsultaIA[]
+  relatorios      Relatorio[]
+  assinaturas     Assinatura[]
+  reconciliacoes  Reconciliacao[]
+  lancamentosContabeis LancamentoContabil[]
+  configuracoes   Configuracao[]
+}
+
+model Usuario {
+  id              String   @id @default(cuid())
+  nome            String
+  email           String   @unique
+  senha           String
+  avatar          String?
+  role            Role     @default(USER)
+  ativo           Boolean  @default(true)
+  ultimoAcesso    DateTime?
+  dataCriacao     DateTime @default(now())
+  dataAtualizacao DateTime @updatedAt
+
+  empresaId       String
+  empresa         Empresa  @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+
+  permissoes      Permissao[]
+}
+
+model Permissao {
+  id        String @id @default(cuid())
+  modulo    String // dashboard, faturacao, stock, rh, etc.
+  acao      String // criar, ler, editar, eliminar, exportar
+  usuarioId String
+  usuario   Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+}
+
+model Configuracao {
+  id          String @id @default(cuid())
+  chave       String
+  valor       String
+  descricao   String?
+  empresaId   String
+  empresa     Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+}
+
+// ============================================================
+// CLIENTES E FORNECEDORES
+// ============================================================
+
+model Cliente {
+  id              String   @id @default(cuid())
+  nome            String
+  email           String?
+  telefone        String?
+  nif             String?
+  endereco        String?
+  cidade          String?
+  tipo            String   @default("PESSOA_JURIDICA") // PESSOA_FISICA, PESSOA_JURIDICA
+  creditoLimite   Decimal? @db.Decimal(12, 2)
+  saldoDevedor    Decimal  @default(0) @db.Decimal(12, 2)
+  ativo           Boolean  @default(true)
+  observacoes     String?
+  dataCriacao     DateTime @default(now())
+
+  empresaId       String
+  empresa         Empresa  @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+
+  faturas         Fatura[]
+  pagamentos      Pagamento[]
+}
+
+model Fornecedor {
+  id          String @id @default(cuid())
+  nome        String
+  email       String?
+  telefone    String?
+  nif         String?
+  endereco    String?
+  cidade      String?
+  ativo       Boolean @default(true)
+  dataCriacao DateTime @default(now())
+
+  empresaId   String
+  empresa     Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+
+  despesas    Despesa[]
+}
+
+// ============================================================
+// PRODUTOS E STOCK
+// ============================================================
+
+model Categoria {
+  id          String @id @default(cuid())
+  nome        String
+  descricao   String?
+  cor         String? @default("#3b82f6")
+  ativo       Boolean @default(true)
+
+  empresaId   String
+  empresa     Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+
+  produtos    Produto[]
+}
+
+model Produto {
+  id              String   @id @default(cuid())
+  codigo          String
+  nome            String
+  descricao       String?
+  precoCusto      Decimal  @db.Decimal(10, 2)
+  precoVenda      Decimal  @db.Decimal(10, 2)
+  stock           Int      @default(0)
+  stockMinimo     Int      @default(5)
+  unidade         String   @default("UN")
+  ativo           Boolean  @default(true)
+  imagem          String?
+  dataCriacao     DateTime @default(now())
+
+  empresaId       String
+  empresa         Empresa  @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  categoriaId     String?
+  categoria       Categoria? @relation(fields: [categoriaId], references: [id])
+
+  itensFatura     ItemFatura[]
+  movimentosStock MovimentoStock[]
+}
+
+model MovimentoStock {
+  id          String @id @default(cuid())
+  tipo        String // ENTRADA, SAIDA, AJUSTE
+  quantidade  Int
+  motivo      String?
+  data        DateTime @default(now())
+
+  produtoId   String
+  produto     Produto @relation(fields: [produtoId], references: [id], onDelete: Cascade)
+}
+
+// ============================================================
+// FATURAÇÃO
+// ============================================================
+
+model Fatura {
+  id              String   @id @default(cuid())
+  numero          String   @unique
+  dataEmissao     DateTime @default(now())
+  dataVencimento  DateTime?
+  dataPagamento   DateTime?
+  subtotal        Decimal  @db.Decimal(10, 2)
+  imposto         Decimal  @default(0) @db.Decimal(10, 2)
+  desconto        Decimal  @default(0) @db.Decimal(10, 2)
+  total           Decimal  @db.Decimal(10, 2)
+  valorPago       Decimal  @default(0) @db.Decimal(10, 2)
+  estado          EstadoFatura @default(RASCUNHO)
+  descricao       String?
+  moeda           String   @default("AOA")
+
+  empresaId       String
+  empresa         Empresa  @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  clienteId       String
+  cliente         Cliente  @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+
+  itens           ItemFatura[]
+  pagamentos      Pagamento[]
+  reconciliacoes  Reconciliacao[]
+}
+
+model ItemFatura {
+  id          String @id @default(cuid())
+  quantidade  Int
+  precoUnitario Decimal @db.Decimal(10, 2)
+  desconto    Decimal @default(0) @db.Decimal(10, 2)
+  total       Decimal @db.Decimal(10, 2)
+
+  faturaId    String
+  fatura      Fatura @relation(fields: [faturaId], references: [id], onDelete: Cascade)
+  produtoId   String
+  produto     Produto @relation(fields: [produtoId], references: [id])
+}
+
+enum EstadoFatura {
+  RASCUNHO
+  PENDENTE
+  PARCIAL
+  PAGO
+  VENCIDA
+  CANCELADA
+}
+
+// ============================================================
+// PAGAMENTOS E RECONCILIAÇÃO
+// ============================================================
+
+model Pagamento {
+  id              String   @id @default(cuid())
+  valor           Decimal  @db.Decimal(10, 2)
+  metodo          String   // DINHEIRO, TRANSFERENCIA, MULTICAIXA, DEPOSITO, CARTAO
+  referencia      String?
+  dataPagamento   DateTime @default(now())
+  estado          String   @default("CONFIRMADO") // CONFIRMADO, PENDENTE, ESTORNADO
+  observacao      String?
+
+  empresaId       String
+  empresa         Empresa  @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  faturaId        String
+  fatura          Fatura   @relation(fields: [faturaId], references: [id], onDelete: Cascade)
+  clienteId       String?
+  cliente         Cliente? @relation(fields: [clienteId], references: [id])
+  contaId         String?
+  conta           ContaBancaria? @relation(fields: [contaId], references: [id])
+
+  reconciliacoes  Reconciliacao[]
+}
+
+model Reconciliacao {
+  id                String   @id @default(cuid())
+  estado            String   @default("CONCILIADO") // CONCILIADO, PENDENTE, DIVERGENCIA
+  valor             Decimal  @db.Decimal(10, 2)
+  dataConciliacao   DateTime @default(now())
+  observacao        String?
+
+  empresaId         String
+  empresa           Empresa  @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  pagamentoId       String
+  pagamento         Pagamento @relation(fields: [pagamentoId], references: [id], onDelete: Cascade)
+  movimentoCaixaId  String
+  movimentoCaixa    MovimentoCaixa @relation(fields: [movimentoCaixaId], references: [id])
+  faturaId          String
+  fatura            Fatura @relation(fields: [faturaId], references: [id])
+}
+
+// ============================================================
+// DESPESAS
+// ============================================================
+
+model Despesa {
+  id              String   @id @default(cuid())
+  descricao       String
+  valor           Decimal  @db.Decimal(10, 2)
+  data            DateTime @default(now())
+  metodoPagamento String   @default("DINHEIRO")
+  referencia      String?
+  comprovativo    String?
+  estado          String   @default("PAGO")
+  observacoes     String?
+
+  empresaId       String
+  empresa         Empresa  @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  categoriaId     String?
+  categoria       CategoriaDespesa? @relation(fields: [categoriaId], references: [id])
+  fornecedorId    String?
+  fornecedor      Fornecedor? @relation(fields: [fornecedorId], references: [id])
+}
+
+model CategoriaDespesa {
+  id          String @id @default(cuid())
+  nome        String
+  descricao   String?
+  cor         String? @default("#ef4444")
+  ativo       Boolean @default(true)
+
+  empresaId   String
+  empresa     Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+
+  despesas    Despesa[]
+}
+
+// ============================================================
+// TESOURARIA
+// ============================================================
+
+model ContaBancaria {
+  id          String @id @default(cuid())
+  nome        String
+  banco       String
+  numeroConta String?
+  iban        String?
+  saldo       Decimal @default(0) @db.Decimal(10, 2)
+  tipo        String @default("CORRENTE") // CORRENTE, POUPANCA, CAIXA
+  ativo       Boolean @default(true)
+
+  empresaId   String
+  empresa     Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+
+  movimentos  MovimentoCaixa[]
+  pagamentos  Pagamento[]
+}
+
+model MovimentoCaixa {
+  id              String   @id @default(cuid())
+  tipo            String   // ENTRADA, SAIDA
+  valor           Decimal  @db.Decimal(10, 2)
+  descricao       String
+  categoria       String   // RECEITA_CLIENTE, DESPESA_FORNECEDOR, SALARIO, AJUSTE, etc.
+  referencia      String?
+  data            DateTime @default(now())
+  metodoPagamento String?
+
+  empresaId       String
+  empresa         Empresa  @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  contaId         String?
+  conta           ContaBancaria? @relation(fields: [contaId], references: [id])
+
+  reconciliacoes  Reconciliacao[]
+}
+
+// ============================================================
+// RH
+// ============================================================
+
+model Departamento {
+  id          String @id @default(cuid())
+  nome        String
+  descricao   String?
+  ativo       Boolean @default(true)
+
+  empresaId   String
+  empresa     Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+
+  funcionarios Funcionario[]
+  cargos      Cargo[]
+}
+
+model Cargo {
+  id          String @id @default(cuid())
+  nome        String
+  descricao   String?
+  nivel       String? // JUNIOR, PLENO, SENIOR, GESTAO
+  ativo       Boolean @default(true)
+
+  empresaId   String
+  empresa     Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  departamentoId String?
+  departamento   Departamento? @relation(fields: [departamentoId], references: [id])
+
+  funcionarios Funcionario[]
+}
+
+model Funcionario {
+  id                  String   @id @default(cuid())
+  numeroFuncionario   String?
+  nome                String
+  email               String?
+  telefone            String?
+  bi                  String?
+  dataEmissaoBI       DateTime?
+  dataNascimento      DateTime?
+  genero              String?
+  estadoCivil         String?
+  nacionalidade       String?  @default("Angolana")
+  morada              String?
+  habilitacoes        String?
+  salarioBase         Decimal  @db.Decimal(10, 2)
+  subsidioAlimentacao Decimal  @default(0) @db.Decimal(10, 2)
+  subsidioTransporte  Decimal  @default(0) @db.Decimal(10, 2)
+  outrasRemuneracoes  Decimal  @default(0) @db.Decimal(10, 2)
+  horasSemanais       Int      @default(40)
+  periodoExperimental Int      @default(90)
+  dataAdmissao        DateTime @default(now())
+  dataDemissao        DateTime?
+  motivoDemissao      String?
+  banco               String?
+  iban                String?
+  contaBancaria       String?
+  nif                 String?
+  nss                 String?
+  contactoEmergencia  String?
+  ativo               Boolean  @default(true)
+  observacoes         String?
+
+  empresaId           String
+  empresa             Empresa  @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  departamentoId      String?
+  departamento        Departamento? @relation(fields: [departamentoId], references: [id])
+  cargoId             String?
+  cargo               Cargo? @relation(fields: [cargoId], references: [id])
+
+  documentos          DocumentoRH[]
+  faltas              Falta[]
+  ferias              Ferias[]
+}
+
+model DocumentoRH {
+  id           String   @id @default(cuid())
+  tipo         String   // CONTRATO, RECIBO, DECLARACAO, FICHA
+  conteudo     String   @db.Text
+  referencia   String
+  arquivo      String?
+  createdAt    DateTime @default(now())
+
+  empresaId    String
+  empresa      Empresa  @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  funcionarioId String
+  funcionario  Funcionario @relation(fields: [funcionarioId], references: [id], onDelete: Cascade)
+}
+
+model Falta {
+  id            String   @id @default(cuid())
+  data          DateTime
+  tipo          String   // JUSTIFICADA, NAO_JUSTIFICADA, ATESTADO
+  motivo        String?
+  comprovativo  String?
+  horas         Int      @default(8)
+
+  funcionarioId String
+  funcionario   Funcionario @relation(fields: [funcionarioId], references: [id], onDelete: Cascade)
+}
+
+model Ferias {
+  id            String   @id @default(cuid())
+  dataInicio    DateTime
+  dataFim       DateTime
+  dias          Int
+  estado        String   @default("APROVADA") // PENDENTE, APROVADA, REJEITADA
+  observacao    String?
+
+  funcionarioId String
+  funcionario   Funcionario @relation(fields: [funcionarioId], references: [id], onDelete: Cascade)
+}
+
+// ============================================================
+// CONTABILIDADE
+// ============================================================
+
+model LancamentoContabil {
+  id          String   @id @default(cuid())
+  data        DateTime @default(now())
+  descricao   String
+  debito      Decimal  @default(0) @db.Decimal(10, 2)
+  credito     Decimal  @default(0) @db.Decimal(10, 2)
+  conta       String   // RECEITA_VENDAS, DESPESA_OPERACIONAL, etc.
+  referencia  String?
+  tipo        String   // RECEITA, DESPESA, AJUSTE
+
+  empresaId   String
+  empresa     Empresa  @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+}
+
+// ============================================================
+// ASSINATURA / SUBSCRIÇÃO
+// ============================================================
+
+model Assinatura {
+  id                  String   @id @default(cuid())
+  plano               String   @default("PRO")
+  duracaoMeses        Int
+  preco               Decimal  @db.Decimal(10, 2)
+  dataInicio          DateTime @default(now())
+  dataFim             DateTime
+  metodoPagamento     String?
+  referenciaPagamento String?
+  estado              String   @default("ATIVA") // ATIVA, CANCELADA, EXPIRADA, GRACE
+  trial               Boolean  @default(false)
+  dataCancelamento    DateTime?
+  motivoCancelamento  String?
+
+  empresaId           String
+  empresa             Empresa  @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+}
+
+// ============================================================
+// IA E RELATÓRIOS
+// ============================================================
+
+model ConsultaIA {
+  id        String   @id @default(cuid())
+  pergunta  String
+  resposta  String   @db.Text
+  tipo      String   @default("ANALISE") // ANALISE, ALERTA, RECOMENDACAO
+  alertas   String?  @db.Text // JSON
+  metricas  String?  @db.Text // JSON
+  createdAt DateTime @default(now())
+
+  empresaId String
+  empresa   Empresa  @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+}
+
+model Relatorio {
+  id                String   @id @default(cuid())
+  tipo              String   // FATURACAO, DESPESAS, PAGAMENTOS, FUNCIONARIOS, STOCK, FLUXO_CAIXA
+  formato           String   // PDF, EXCEL
+  dataInicio        DateTime
+  dataFim           DateTime
+  quantidadeRegistros Int
+  arquivo           String?
+  createdAt         DateTime @default(now())
+
+  empresaId         String
+  empresa           Empresa  @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+}
+
+// ============================================================
+// ENUMS
+// ============================================================
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  GESTOR
+  USER
+  CONTABILISTA
+  RH
+}
